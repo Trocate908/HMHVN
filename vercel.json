@@ -1,6 +1,10 @@
 {
   "version": 2,
   "routes": [
+    { "src": "/sitemap.xml", "dest": "/public/sitemap.xml" },
+    { "src": "/robots.txt", "dest": "/public/robots.txt" },
+    { "src": "/google2f8dec4f3048e7cf.html", "dest": "/public/google2f8dec4f3048e7cf.html" },
+    { "src": "/VID-20261201-WA0216.mp4", "dest": "/public/VID-20261201-WA0216.mp4" },
     { "src": "/(.*)", "dest": "/public/index.html" }
   ]
 }
