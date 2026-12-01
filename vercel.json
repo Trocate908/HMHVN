@@ -6,6 +6,8 @@
     { "src": "/google2f8dec4f3048e7cf.html", "dest": "/public/google2f8dec4f3048e7cf.html" },
     { "src": "/VID-20261201-WA0216.mp4", "dest": "/public/VID-20261201-WA0216.mp4" },
     { "src": "/video-tour-poster.webp", "dest": "/public/video-tour-poster.webp" },
+    { "src": "/audio/lounge.mp3", "dest": "/public/audio/lounge.mp3" },
+    { "src": "/audio/recliners.mp3", "dest": "/public/audio/recliners.mp3" },
     { "src": "/(.*)", "dest": "/public/index.html" }
   ]
 }
