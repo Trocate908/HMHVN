@@ -1,6 +1,4 @@
 User-agent: *
 Allow: /
-Disallow: /admin
-Disallow: /api/
 
 Sitemap: https://www.homehaven.co.zw/sitemap.xml
