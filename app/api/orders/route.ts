@@ -10,6 +10,7 @@ export async function POST(request: Request) {
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(key)) return NextResponse.json({ error: 'Invalid request.' }, { status: 400 })
   let body: { customer?: Record<string, unknown>; items?: unknown[] }
   try { const raw = await request.text(); if (raw.length > 20000) throw new Error('too large'); body = JSON.parse(raw) } catch { return NextResponse.json({ error: 'Invalid request.' }, { status: 400 }) }
+  if (!body || typeof body !== 'object' || Array.isArray(body)) return NextResponse.json({ error: 'Invalid request.' }, { status: 400 })
   const customer = body.customer
   if (!customer || typeof customer.name !== 'string' || typeof customer.phone !== 'string' || typeof customer.fulfillment !== 'string' || !Array.isArray(body.items) || !body.items.length || body.items.length > 30) return NextResponse.json({ error: 'Please check your details and cart.' }, { status: 400 })
   const forwarded = request.headers.get('x-vercel-forwarded-for') || (process.env.NODE_ENV === 'development' ? 'development' : '')
