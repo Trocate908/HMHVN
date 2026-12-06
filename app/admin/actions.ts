@@ -47,9 +47,8 @@ export async function inviteOwner(form: FormData) {
  if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !await verifyOwnerPassword(client, String(form.get('current_password') || ''))) settingsRedirect('invite-invalid')
  const url = process.env.NEXT_PUBLIC_SUPABASE_URL
  const secret = process.env.SUPABASE_SERVICE_ROLE_KEY
- const deploymentHost = process.env.VERCEL_PROJECT_PRODUCTION_URL || process.env.VERCEL_URL
- const redirectTo = process.env.NEXT_PUBLIC_DEV_SUPABASE_REDIRECT_URL || (deploymentHost ? `https://${deploymentHost}/auth/callback` : undefined)
- if (!url || !secret || !redirectTo) settingsRedirect('invite-error')
+ const redirectTo = 'https://hmhvn.vercel.app/admin/setup'
+ if (!url || !secret) settingsRedirect('invite-error')
  const privileged = createSupabaseClient(url, secret, { auth: { persistSession: false, autoRefreshToken: false } })
  const { data, error } = await privileged.auth.admin.inviteUserByEmail(email, { redirectTo })
  if (error || !data.user) settingsRedirect('invite-error')
