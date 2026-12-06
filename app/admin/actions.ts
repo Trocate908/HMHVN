@@ -4,6 +4,7 @@ import { redirect } from 'next/navigation'
 import { createClient } from '../../lib/supabase/server'
 import sharp from 'sharp'
 import { randomUUID } from 'node:crypto'
+import { createClient as createSupabaseClient } from '@supabase/supabase-js'
 
 async function adminClient() {
  const client = await createClient(); const { data: { user } } = await client.auth.getUser()
@@ -19,6 +20,43 @@ export async function signIn(form: FormData) {
  redirect('/admin')
 }
 export async function signOut() { const client = await createClient(); await client.auth.signOut(); redirect('/admin') }
+
+async function verifyOwnerPassword(client: Awaited<ReturnType<typeof createClient>>, password: string) {
+ const { data: { user } } = await client.auth.getUser()
+ if (!user?.email || !password || password.length > 1024) return false
+ const verifier = createSupabaseClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!, { auth: { persistSession: false, autoRefreshToken: false } })
+ const { data, error } = await verifier.auth.signInWithPassword({ email: user.email, password })
+ return !error && data.user?.id === user.id
+}
+
+function settingsRedirect(status: string): never { redirect(`/admin?settings=${status}#owner-settings`) }
+
+export async function changeOwnerPassword(form: FormData) {
+ const client = await adminClient()
+ const password = String(form.get('new_password') || '')
+ const confirm = String(form.get('confirm_password') || '')
+ if (password.length < 12 || password.length > 72 || password !== confirm || !await verifyOwnerPassword(client, String(form.get('current_password') || ''))) settingsRedirect('password-invalid')
+ const { error } = await client.auth.updateUser({ password })
+ if (error) settingsRedirect('password-error')
+ settingsRedirect('password-updated')
+}
+
+export async function inviteOwner(form: FormData) {
+ const client = await adminClient()
+ const email = String(form.get('email') || '').trim().toLowerCase()
+ if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !await verifyOwnerPassword(client, String(form.get('current_password') || ''))) settingsRedirect('invite-invalid')
+ const url = process.env.NEXT_PUBLIC_SUPABASE_URL
+ const secret = process.env.SUPABASE_SERVICE_ROLE_KEY
+ const deploymentHost = process.env.VERCEL_PROJECT_PRODUCTION_URL || process.env.VERCEL_URL
+ const redirectTo = process.env.NEXT_PUBLIC_DEV_SUPABASE_REDIRECT_URL || (deploymentHost ? `https://${deploymentHost}/auth/callback` : undefined)
+ if (!url || !secret || !redirectTo) settingsRedirect('invite-error')
+ const privileged = createSupabaseClient(url, secret, { auth: { persistSession: false, autoRefreshToken: false } })
+ const { data, error } = await privileged.auth.admin.inviteUserByEmail(email, { redirectTo })
+ if (error || !data.user) settingsRedirect('invite-error')
+ const { error: grantError } = await privileged.from('store_admins').upsert({ user_id: data.user.id })
+ if (grantError) settingsRedirect('invite-grant-error')
+ settingsRedirect('invite-sent')
+}
 export async function saveProduct(form: FormData) {
  const client = await adminClient()
  const id = String(form.get('id') || ''); const name = String(form.get('name') || '').trim(); const description = String(form.get('description') || '').trim(); const category = String(form.get('category') || '').trim(); let image = String(form.get('image_url') || '').trim(); const published = form.get('published') === 'on'
