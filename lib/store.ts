@@ -11,3 +11,18 @@ export function readCart(): CartItem[] {
   } catch { return [] }
 }
 export function saveCart(items: CartItem[]) { localStorage.setItem(cartKey, JSON.stringify(items)); window.dispatchEvent(new Event('cart-changed')) }
+export type SavedOrder = { reference: string; createdAt: number }
+export const ordersKey = 'home-haven-orders-v1'
+export function readOrders(): SavedOrder[] {
+  try {
+    const value = JSON.parse(localStorage.getItem(ordersKey) || '[]')
+    if (!Array.isArray(value)) return []
+    return value.filter((order): order is SavedOrder => order && typeof order.reference === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(order.reference) && Number.isFinite(order.createdAt)).slice(0, 20)
+  } catch { return [] }
+}
+export function rememberOrder(reference: string) {
+  const orders = readOrders().filter(order => order.reference !== reference)
+  orders.unshift({ reference, createdAt: Date.now() })
+  localStorage.setItem(ordersKey, JSON.stringify(orders.slice(0, 20)))
+  window.dispatchEvent(new Event('orders-changed'))
+}

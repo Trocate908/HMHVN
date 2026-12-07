@@ -1,7 +1,7 @@
 'use client'
 import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
-import { type CartItem, money, readCart, saveCart } from '../lib/store'
+import { type CartItem, money, readCart, saveCart, rememberOrder } from '../lib/store'
 export function Checkout({ variants, catalogError }: { variants: { id: string; price_cents: number; stock: number | null; available: boolean }[]; catalogError: boolean }) {
  const [items, setItems] = useState<CartItem[] | null>(null); const [fulfillment, setFulfillment] = useState('delivery'); const [message, setMessage] = useState(''); const [busy, setBusy] = useState(false); const [reference, setReference] = useState('')
  const attempt = useRef<{ body: string; key: string } | null>(null)
@@ -13,9 +13,9 @@ export function Checkout({ variants, catalogError }: { variants: { id: string; p
   const body = JSON.stringify({ customer, items: items.map(i => ({variantId: i.variantId, quantity: i.quantity, priceCents: i.priceCents})) })
   if (!attempt.current || attempt.current.body !== body) attempt.current = { body, key: crypto.randomUUID() }
   setBusy(true); setMessage('')
-  try { const response = await fetch('/api/orders', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Idempotency-Key': attempt.current.key }, body }); const data = await response.json(); if (!response.ok) { setMessage(data.error || 'We could not submit your request. Please try again.'); return } saveCart([]); setItems([]); setReference(data.reference) } catch { setMessage('We could not confirm your request. Please retry without changing the form to avoid a duplicate.') } finally { setBusy(false) }
+  try { const response = await fetch('/api/orders', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Idempotency-Key': attempt.current.key }, body }); const data = await response.json(); if (!response.ok) { setMessage(data.error || 'We could not submit your request. Please try again.'); return } saveCart([]); setItems([]); rememberOrder(data.reference); setReference(data.reference) } catch { setMessage('We could not confirm your request. Please retry without changing the form to avoid a duplicate.') } finally { setBusy(false) }
  }
- if (reference) return <div className="empty"><p className="eyebrow">REQUEST RECEIVED</p><h2>Thank you for choosing Home Haven.</h2><p>Your request is pending confirmation. We&apos;ll contact you to arrange payment and delivery or collection.</p><p>Reference: <strong>{reference}</strong></p><Link href="/shop" className="button">Continue browsing</Link></div>
+ if (reference) return <div className="empty"><p className="eyebrow">REQUEST RECEIVED</p><h2>Thank you for choosing Home Haven.</h2><p>Your request is pending confirmation. We&apos;ll contact you to arrange payment and delivery or collection.</p><p>Reference: <strong>{reference}</strong></p><div className="empty-actions"><Link href="/cart" className="button">Track this order</Link><Link className="shop-empty-link" href="/shop">Continue browsing</Link></div></div>
  if (!items) return <p>Loading checkout…</p>
  if (!items.length) return <div className="empty"><h2>Your cart is empty.</h2><Link href="/shop" className="button">Explore the collection</Link></div>
  if (catalogError) return <div className="empty"><h2>We couldn&apos;t check availability.</h2><p>Please try again later or contact us on WhatsApp.</p><a className="button" href="https://wa.me/27815416612">Chat on WhatsApp</a></div>
