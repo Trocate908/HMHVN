@@ -15,6 +15,11 @@ export default async function ShopPage() {
     const supabase = await createClient()
     const { data, error } = await supabase.from('store_products').select('id,name,description,category,image_url,store_variants(id,name,price_cents,stock,available)').eq('published', true).order('created_at', { ascending: false })
     products = (data || []) as Product[]
+    // Show products in a different random order on every page load.
+    for (let i = products.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1))
+      ;[products[i], products[j]] = [products[j], products[i]]
+    }
     failed = Boolean(error)
   }
 
