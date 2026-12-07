@@ -1,7 +1,7 @@
 'use client'
 
 import Link from 'next/link'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { ArrowRight, ArrowUpRight, Check, MessageCircle, Search, ShoppingBag, X } from 'lucide-react'
 import type { Product } from '../lib/store'
 import { money, readCart, saveCart } from '../lib/store'
@@ -13,7 +13,7 @@ function lowestPrice(product: Product) {
   return prices.length ? Math.min(...prices) : 0
 }
 
-function ProductCard({ product }: { product: Product }) {
+function ProductCard({ product, onOpen }: { product: Product; onOpen: (product: Product) => void }) {
   const variants = product.store_variants.filter(v => v.available && (v.stock === null || v.stock > 0))
   const [variantId, setVariantId] = useState(variants[0]?.id || '')
   const [added, setAdded] = useState(false)
@@ -32,7 +32,7 @@ function ProductCard({ product }: { product: Product }) {
 
   return (
     <article className="product-card">
-      <div className="product-image">
+      <div className="product-image" role="button" tabIndex={0} aria-label={`View ${product.name}`} onClick={() => onOpen(product)} onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); onOpen(product) } }}>
         {product.image_url ? <img src={product.image_url} alt={product.name} loading="lazy" /> : <span>{product.name}</span>}
         {product.store_variants.length === 0 && <span className="product-badge">Enquire</span>}
       </div>
@@ -65,8 +65,80 @@ function ProductCard({ product }: { product: Product }) {
   )
 }
 
+function ProductDetail({ product, onClose }: { product: Product; onClose: () => void }) {
+  const variants = product.store_variants.filter(v => v.available && (v.stock === null || v.stock > 0))
+  const [variantId, setVariantId] = useState(variants[0]?.id || '')
+  const [added, setAdded] = useState(false)
+  const selected = variants.find(v => v.id === variantId) || variants[0]
+  const price = selected?.price_cents ?? lowestPrice(product)
+
+  function add() {
+    if (!selected) return
+    const cart = readCart()
+    const current = cart.find(i => i.variantId === selected.id)
+    if (current) current.quantity = Math.min(current.quantity + 1, 20)
+    else cart.push({ variantId: selected.id, productName: product.name, variantName: selected.name, priceCents: selected.price_cents, quantity: 1 })
+    saveCart(cart)
+    setAdded(true)
+  }
+
+  useEffect(() => {
+    function onKey(event: KeyboardEvent) { if (event.key === 'Escape') onClose() }
+    document.addEventListener('keydown', onKey)
+    const previous = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    return () => {
+      document.removeEventListener('keydown', onKey)
+      document.body.style.overflow = previous
+    }
+  }, [onClose])
+
+  return (
+    <div className="product-modal" role="dialog" aria-modal="true" aria-label={product.name} onClick={onClose}>
+      <div className="product-modal-panel" onClick={event => event.stopPropagation()}>
+        <button className="product-modal-close" type="button" onClick={onClose} aria-label="Close product details">
+          <X size={18} aria-hidden="true" />
+        </button>
+        <div className="product-modal-image">
+          {product.image_url ? <img src={product.image_url} alt={product.name} /> : <span>{product.name}</span>}
+        </div>
+        <div className="product-modal-copy">
+          {product.category && <p className="product-category">{product.category}</p>}
+          <h2 className="product-modal-name">{product.name}</h2>
+          {product.description && <p className="product-modal-desc">{product.description}</p>}
+          <p className="product-price">{money(price)}</p>
+          {variants.length > 0 ? (
+            <>
+              {variants.length > 1 && (
+                <select
+                  value={selected?.id || ''}
+                  aria-label={`Choose an option for ${product.name}`}
+                  onChange={event => { setVariantId(event.target.value); setAdded(false) }}
+                >
+                  {variants.map(v => <option key={v.id} value={v.id}>{v.name} — {money(v.price_cents)}</option>)}
+                </select>
+              )}
+              <button className={added ? 'product-add added' : 'product-add'} onClick={add} aria-live="polite">
+                {added ? <><Check size={15} aria-hidden="true" /> Added</> : <><ShoppingBag size={15} aria-hidden="true" /> Add to cart</>}
+              </button>
+            </>
+          ) : (
+            <a className="product-add" href={WHATSAPP}>
+              Enquire <ArrowUpRight size={14} aria-hidden="true" />
+            </a>
+          )}
+          <a className="product-modal-whatsapp" href={`${WHATSAPP}?text=${encodeURIComponent(`Hi Home Haven, I am interested in ${product.name} (${money(price)}). Is it available?`)}`} target="_blank" rel="noopener">
+            Ask on WhatsApp <ArrowUpRight size={14} aria-hidden="true" />
+          </a>
+        </div>
+      </div>
+    </div>
+  )
+}
+
 export function Catalog({ products, error }: { products: Product[]; error: boolean }) {
   const [query, setQuery] = useState('')
+  const [openProduct, setOpenProduct] = useState<Product | null>(null)
   const [category, setCategory] = useState('All')
   const [sort, setSort] = useState('featured')
 
@@ -180,9 +252,10 @@ export function Catalog({ products, error }: { products: Product[]; error: boole
             </div>
           </div>
         ) : (
-          <div className="products">{visible.map(product => <ProductCard key={product.id} product={product} />)}</div>
+          <div className="products">{visible.map(product => <ProductCard key={product.id} product={product} onOpen={setOpenProduct} />)}</div>
         )}
       </section>
+      {openProduct && <ProductDetail product={openProduct} onClose={() => setOpenProduct(null)} />}
     </>
   )
 }
