@@ -1,8 +1,8 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import Link from 'next/link'
-import { ArrowRight, CalendarDays, Home, LogOut, Package, Receipt, Search, Settings, ShoppingBag, Store, TrendingUp, Users, Wallet, X } from 'lucide-react'
+import { ArrowRight, CalendarDays, Home, LogOut, Package, Plus, Receipt, Search, Settings, ShoppingBag, Store, TrendingUp, Users, Wallet, X } from 'lucide-react'
 import { money } from '../lib/store'
 import { signOut, saveProduct, saveVariant, updateOrder } from '../app/admin/actions'
 import { OwnerSettings } from './owner-settings'
@@ -24,12 +24,40 @@ type Order = {
   payment_status: string
   store_order_items: OrderItem[]
 }
+export type Customer = {
+  id: string
+  name: string
+  email: string
+  phone: string | null
+  createdAt: string
+  lastSignInAt: string | null
+  confirmed: boolean
+  orderCount: number
+  paidSpendCents: number
+  lastOrderAt: string | null
+}
 
 const orderStatuses = ['pending', 'confirmed', 'fulfilled', 'cancelled']
 const paymentStatuses = ['unpaid', 'arranged', 'paid']
+const adminTabs = ['overview', 'orders', 'insights', 'products', 'customers', 'settings'] as const
+type AdminTab = (typeof adminTabs)[number]
+
+function isAdminTab(value: string | undefined): value is AdminTab {
+  return !!value && adminTabs.includes(value as AdminTab)
+}
 
 function statusClass(value: string) {
   return value.toLowerCase().replace(/[^a-z0-9-]/g, '')
+}
+
+function shortDate(value: string | null) {
+  if (!value) return '—'
+  const date = new Date(value)
+  return Number.isNaN(date.getTime()) ? '—' : date.toLocaleDateString('en-ZA', { day: 'numeric', month: 'short', year: 'numeric' })
+}
+
+function initials(name: string) {
+  return name.split(' ').filter(Boolean).slice(0, 2).map(part => part[0]).join('').toUpperCase() || 'HH'
 }
 
 function VariantForm({ productId, variant }: { productId: string; variant?: Variant }) {
@@ -58,45 +86,69 @@ function VariantForm({ productId, variant }: { productId: string; variant?: Vari
 }
 
 function ProductForm({ product }: { product?: Product }) {
+  const [preview, setPreview] = useState<string | null>(null)
+  const image = preview || product?.image_url || ''
+
   return (
     <form action={saveProduct} className="form admin-form">
       <input type="hidden" name="id" value={product?.id || ''} />
       <div className="admin-form-grid">
         <label>
           Name
-          <input name="name" required maxLength={160} defaultValue={product?.name} />
+          <input name="name" required maxLength={160} defaultValue={product?.name} placeholder="e.g. Caroline occasional chair" />
         </label>
         <label>
           Category
-          <input name="category" maxLength={100} defaultValue={product?.category} />
+          <input name="category" maxLength={100} defaultValue={product?.category} placeholder="e.g. Chairs and benches" />
         </label>
       </div>
+      {!product && (
+        <div className="admin-form-grid">
+          <label>
+            Starting price in ZAR
+            <input name="price" type="number" min="0.01" step="0.01" required placeholder="e.g. 12500" />
+          </label>
+          <label>
+            Option name
+            <input name="variant_name" defaultValue="Standard" maxLength={160} required />
+          </label>
+        </div>
+      )}
       <label>
         Description
-        <textarea name="description" maxLength={3000} defaultValue={product?.description} />
+        <textarea name="description" maxLength={3000} defaultValue={product?.description} placeholder="Describe the size, fabric, colour options and anything the customer should know." />
       </label>
       <div className="admin-form-grid">
         <label>
           Image URL (HTTPS)
-          <input type="url" name="image_url" defaultValue={product?.image_url || ''} />
+          <input type="url" name="image_url" defaultValue={product?.image_url || ''} placeholder="https://..." />
         </label>
         <label>
           Or upload a product photo
-          <input type="file" name="photo" accept="image/jpeg,image/png,image/webp" />
-          <span>JPEG, PNG or WebP, up to 5 MB</span>
+          <input
+            type="file"
+            name="photo"
+            accept="image/jpeg,image/png,image/webp"
+            onChange={event => {
+              const file = event.target.files?.[0]
+              setPreview(current => {
+                if (current) URL.revokeObjectURL(current)
+                return file ? URL.createObjectURL(file) : null
+              })
+            }}
+          />
+          <span>JPEG, PNG or WebP, up to 5 MB. Uploading replaces the image URL.</span>
         </label>
       </div>
-      {product?.image_url && (
+      {image && (
         <div className="admin-image-preview">
-          <img src={product.image_url} alt="" />
-          <span>Current image</span>
+          <img src={image} alt="" />
+          <span>{preview ? 'New image preview' : 'Current image'}</span>
         </div>
       )}
-      {product && (
-        <label className="check">
-          <input type="checkbox" name="published" defaultChecked={product.published} /> Published
-        </label>
-      )}
+      <label className="check">
+        <input type="checkbox" name="published" defaultChecked={product?.published ?? false} /> {product ? 'Published' : 'Publish immediately'}
+      </label>
       <button className="button">{product ? 'Save product' : 'Create product'}</button>
     </form>
   )
@@ -105,52 +157,34 @@ function ProductForm({ product }: { product?: Product }) {
 export function AdminDashboard({
   products,
   orders,
+  customers,
   settingsStatus,
   authError,
   visitorTotal = 0,
   visitorToday = 0,
+  initialTab,
 }: {
   products: Product[]
   orders: Order[]
+  customers: Customer[]
   settingsStatus?: string
   authError?: string
   visitorTotal?: number
   visitorToday?: number
+  initialTab?: string
 }) {
   const [productQuery, setProductQuery] = useState('')
   const [productFilter, setProductFilter] = useState<'all' | 'published' | 'draft'>('all')
   const [orderQuery, setOrderQuery] = useState('')
   const [orderStatus, setOrderStatus] = useState('all')
-  const [activeSection, setActiveSection] = useState('admin-overview')
+  const [customerQuery, setCustomerQuery] = useState('')
+  const [activeTab, setActiveTab] = useState<AdminTab>(() => isAdminTab(initialTab) ? initialTab : 'overview')
+  const [showAddProduct, setShowAddProduct] = useState(products.length === 0)
 
-  useEffect(() => {
-    const sectionIds = ['admin-overview', 'orders', 'admin-insights', 'products', 'owner-settings']
-    const updateActiveSection = () => {
-      const offset = Math.min(220, window.innerHeight * 0.22)
-      let current = sectionIds[0]
-      let closestTop = -Infinity
-      for (const id of sectionIds) {
-        const section = document.getElementById(id)
-        if (!section) continue
-        const top = section.getBoundingClientRect().top
-        if (top <= offset && top > closestTop) {
-          closestTop = top
-          current = id
-        }
-      }
-      if (window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 8) {
-        current = 'products'
-      }
-      setActiveSection(current)
-    }
-    updateActiveSection()
-    window.addEventListener('scroll', updateActiveSection, { passive: true })
-    window.addEventListener('resize', updateActiveSection)
-    return () => {
-      window.removeEventListener('scroll', updateActiveSection)
-      window.removeEventListener('resize', updateActiveSection)
-    }
-  }, [])
+  const selectTab = (tab: AdminTab) => {
+    setActiveTab(tab)
+    window.scrollTo({ top: 0, behavior: 'smooth' })
+  }
 
   const publishedCount = products.filter(product => product.published).length
   const draftCount = products.length - publishedCount
@@ -210,6 +244,12 @@ export function AdminDashboard({
     })
   }, [orders, orderQuery, orderStatus])
 
+  const filteredCustomers = useMemo(() => {
+    const term = customerQuery.trim().toLowerCase()
+    if (!term) return customers
+    return customers.filter(customer => `${customer.name} ${customer.email} ${customer.phone || ''}`.toLowerCase().includes(term))
+  }, [customers, customerQuery])
+
   return (
     <main className="wrap page admin-page">
       <div className="admin-shell">
@@ -222,6 +262,7 @@ export function AdminDashboard({
             </div>
           </div>
           <div className="admin-topbar-actions">
+            <button type="button" className="admin-add-product-top" onClick={() => { selectTab('products'); setShowAddProduct(true) }}><Plus size={15} aria-hidden="true" /> Add product</button>
             <Link href="/shop" className="admin-shop-link">View shop <ArrowRight size={14} aria-hidden="true" /></Link>
             <form action={signOut}>
               <button className="admin-signout"><LogOut size={15} aria-hidden="true" /> Sign out</button>
@@ -231,7 +272,7 @@ export function AdminDashboard({
 
         {authError && <p role="alert" className="error">Could not sign in. Check your details or try again later.</p>}
 
-        <section className="admin-overview" id="admin-overview">
+        <section className="admin-overview" id="admin-overview" hidden={activeTab !== 'overview'}>
           <div className="admin-overview-head">
             <div>
               <p className="eyebrow">OWNER DASHBOARD</p>
@@ -277,7 +318,7 @@ export function AdminDashboard({
           </div>
         </section>
 
-        <div className="admin-insights" id="admin-insights">
+        <div className="admin-insights" id="admin-insights" hidden={activeTab !== 'insights'}>
           <section className="admin-panel">
             <div className="admin-panel-head">
               <div>
@@ -339,7 +380,7 @@ export function AdminDashboard({
           </section>
         </div>
 
-        <section className="admin-panel admin-recent">
+        <section className="admin-panel admin-recent" hidden={activeTab !== 'overview'}>
           <div className="admin-panel-head">
             <div>
               <h2>Recent orders</h2>
@@ -366,9 +407,11 @@ export function AdminDashboard({
           )}
         </section>
 
-      <OwnerSettings status={settingsStatus} />
+      <div hidden={activeTab !== 'settings'}>
+        <OwnerSettings status={settingsStatus} />
+      </div>
 
-      <section className="admin-section" id="orders">
+      <section className="admin-section" id="orders" hidden={activeTab !== 'orders'}>
         <div className="admin-section-head">
           <div>
             <h2>Orders</h2>
@@ -451,13 +494,14 @@ export function AdminDashboard({
         </div>
       </section>
 
-      <section className="admin-section" id="products">
+      <section className="admin-section" id="products" hidden={activeTab !== 'products'}>
         <div className="admin-section-head">
           <div>
             <h2>Products</h2>
             <p>New products start as drafts. Add at least one option, verify its price, then publish.</p>
           </div>
           <div className="admin-toolbar">
+            <button type="button" className="admin-add-product" onClick={() => setShowAddProduct(true)}><Plus size={16} aria-hidden="true" /> Add product</button>
             <label className="admin-search">
               <Search size={16} aria-hidden="true" />
               <input
@@ -489,10 +533,19 @@ export function AdminDashboard({
           </div>
         </div>
 
-        <details className="admin-card admin-add-card">
-          <summary>Add a product</summary>
-          <ProductForm />
-        </details>
+        {showAddProduct && (
+          <div className="admin-quick-add">
+            <div className="admin-quick-add-head">
+              <div>
+                <span className="eyebrow">NEW PRODUCT</span>
+                <h3>Add a product</h3>
+                <p>Add the photo, price and details once. It stays a draft unless you tick publish.</p>
+              </div>
+              <button type="button" className="admin-quick-add-close" onClick={() => setShowAddProduct(false)} aria-label="Close add product form"><X size={18} aria-hidden="true" /></button>
+            </div>
+            <ProductForm />
+          </div>
+        )}
 
         {!products.length && <p className="admin-empty">No products yet.</p>}
         {products.length > 0 && filteredProducts.length === 0 && <p className="admin-empty">No products match these filters.</p>}
@@ -541,16 +594,73 @@ export function AdminDashboard({
         </div>
       </section>
 
+      <section className="admin-section" id="customers" hidden={activeTab !== 'customers'}>
+        <div className="admin-section-head">
+          <div>
+            <h2>Customers</h2>
+            <p>Registered shoppers and their order history.</p>
+          </div>
+          <div className="admin-toolbar">
+            <label className="admin-search">
+              <Search size={16} aria-hidden="true" />
+              <input
+                type="search"
+                value={customerQuery}
+                onChange={event => setCustomerQuery(event.target.value)}
+                placeholder="Search customers"
+                aria-label="Search customers"
+              />
+              {customerQuery && (
+                <button type="button" onClick={() => setCustomerQuery('')} aria-label="Clear customer search">
+                  <X size={13} aria-hidden="true" />
+                </button>
+              )}
+            </label>
+          </div>
+        </div>
+
+        {!customers.length && <p className="admin-empty">No customer accounts yet.</p>}
+        {customers.length > 0 && filteredCustomers.length === 0 && <p className="admin-empty">No customers match this search.</p>}
+
+        <div className="admin-customer-list">
+          {filteredCustomers.map(customer => (
+            <article className="admin-card admin-customer" key={customer.id}>
+              <div className="admin-customer-head">
+                <span className="admin-avatar">{initials(customer.name)}</span>
+                <div className="admin-customer-identity">
+                  <strong>{customer.name}</strong>
+                  <span>{customer.email}</span>
+                </div>
+                <span className={`admin-badge ${customer.confirmed ? 'status-confirmed' : 'status-pending'}`}>{customer.confirmed ? 'Verified' : 'Unverified'}</span>
+              </div>
+              <div className="admin-customer-meta">
+                <div><span>Joined</span><strong>{shortDate(customer.createdAt)}</strong></div>
+                <div><span>Last sign in</span><strong>{shortDate(customer.lastSignInAt)}</strong></div>
+                <div><span>Orders</span><strong>{customer.orderCount}</strong></div>
+                <div><span>Paid spend</span><strong>{money(customer.paidSpendCents)}</strong></div>
+              </div>
+              <div className="admin-customer-actions">
+                <a href={`mailto:${customer.email}`}>Email</a>
+                {customer.phone && <a href={`https://wa.me/${customer.phone.replace(/\D/g, '')}`} target="_blank" rel="noreferrer">WhatsApp</a>}
+                <button type="button" onClick={() => { setOrderQuery(customer.email); selectTab('orders') }}>View orders</button>
+                <span className="admin-customer-last">Last order {shortDate(customer.lastOrderAt)}</span>
+              </div>
+            </article>
+          ))}
+        </div>
+      </section>
+
       <p className="admin-back">
         <Link href="/shop">View the public shop <ArrowRight size={15} aria-hidden="true" /></Link>
       </p>
 
       <nav className="admin-bottom-nav" aria-label="Admin sections">
-        <a href="#admin-overview" className={activeSection === 'admin-overview' ? 'active' : undefined} aria-current={activeSection === 'admin-overview' ? 'location' : undefined}><Home size={20} aria-hidden="true" /><span>Overview</span></a>
-        <a href="#orders" className={activeSection === 'orders' ? 'active' : undefined} aria-current={activeSection === 'orders' ? 'location' : undefined}><Receipt size={20} aria-hidden="true" /><span>Orders</span></a>
-        <a href="#admin-insights" className={activeSection === 'admin-insights' ? 'active' : undefined} aria-current={activeSection === 'admin-insights' ? 'location' : undefined}><TrendingUp size={20} aria-hidden="true" /><span>Insights</span></a>
-        <a href="#products" className={activeSection === 'products' ? 'active' : undefined} aria-current={activeSection === 'products' ? 'location' : undefined}><Package size={20} aria-hidden="true" /><span>Products</span></a>
-        <a href="#owner-settings" className={activeSection === 'owner-settings' ? 'active' : undefined} aria-current={activeSection === 'owner-settings' ? 'location' : undefined}><Settings size={20} aria-hidden="true" /><span>Settings</span></a>
+        <button type="button" className={activeTab === 'overview' ? 'active' : undefined} aria-current={activeTab === 'overview' ? 'page' : undefined} onClick={() => selectTab('overview')}><Home size={20} aria-hidden="true" /><span>Overview</span></button>
+        <button type="button" className={activeTab === 'orders' ? 'active' : undefined} aria-current={activeTab === 'orders' ? 'page' : undefined} onClick={() => selectTab('orders')}><Receipt size={20} aria-hidden="true" /><span>Orders</span></button>
+        <button type="button" className={activeTab === 'insights' ? 'active' : undefined} aria-current={activeTab === 'insights' ? 'page' : undefined} onClick={() => selectTab('insights')}><TrendingUp size={20} aria-hidden="true" /><span>Insights</span></button>
+        <button type="button" className={activeTab === 'products' ? 'active' : undefined} aria-current={activeTab === 'products' ? 'page' : undefined} onClick={() => selectTab('products')}><Package size={20} aria-hidden="true" /><span>Products</span></button>
+        <button type="button" className={activeTab === 'customers' ? 'active' : undefined} aria-current={activeTab === 'customers' ? 'page' : undefined} onClick={() => selectTab('customers')}><Users size={20} aria-hidden="true" /><span>Customers</span></button>
+        <button type="button" className={activeTab === 'settings' ? 'active' : undefined} aria-current={activeTab === 'settings' ? 'page' : undefined} onClick={() => selectTab('settings')}><Settings size={20} aria-hidden="true" /><span>Settings</span></button>
       </nav>
       </div>
     </main>

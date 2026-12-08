@@ -29,7 +29,7 @@ async function verifyOwnerPassword(client: Awaited<ReturnType<typeof createClien
  return !error && data.user?.id === user.id
 }
 
-function settingsRedirect(status: string): never { redirect(`/admin?settings=${status}#owner-settings`) }
+function settingsRedirect(status: string): never { redirect(`/admin?tab=settings&settings=${status}#owner-settings`) }
 
 export async function changeOwnerPassword(form: FormData) {
  const client = await adminClient()
@@ -58,8 +58,9 @@ export async function inviteOwner(form: FormData) {
 }
 export async function saveProduct(form: FormData) {
  const client = await adminClient()
- const id = String(form.get('id') || ''); const name = String(form.get('name') || '').trim(); const description = String(form.get('description') || '').trim(); const category = String(form.get('category') || '').trim(); let image = String(form.get('image_url') || '').trim(); const published = form.get('published') === 'on'
+ const id = String(form.get('id') || ''); const name = String(form.get('name') || '').trim(); const description = String(form.get('description') || '').trim(); const category = String(form.get('category') || '').trim(); const priceRaw = String(form.get('price') || '').trim(); const variantName = String(form.get('variant_name') || 'Standard').trim(); let image = String(form.get('image_url') || '').trim(); const published = form.get('published') === 'on'
  if (!name || name.length > 160 || description.length > 3000 || category.length > 100 || (image && !/^https:\/\//i.test(image))) throw new Error('Please check product details. Images must use HTTPS.')
+ if (!id && (!/^\d{1,7}(\.\d{1,2})?$/.test(priceRaw) || Number(priceRaw) <= 0 || !variantName || variantName.length > 160)) throw new Error('Please add a valid starting price and option name.')
  const file = form.get('photo')
  if (file instanceof File && file.size) {
    if (file.size > 5 * 1024 * 1024 || !['image/jpeg','image/png','image/webp'].includes(file.type)) throw new Error('Use a JPEG, PNG or WebP image under 5 MB.')
@@ -72,8 +73,14 @@ export async function saveProduct(form: FormData) {
  }
  let productId = id
  if (id) { const { error } = await client.from('store_products').update({ name, description, category, image_url: image || null, published, updated_at: new Date().toISOString() }).eq('id', id); if (error) throw new Error('Could not save product') }
- else { const { data, error } = await client.from('store_products').insert({ name, description, category, image_url: image || null, published: false }).select('id').single(); if (error) throw new Error('Could not create product'); productId = data.id }
- revalidatePath('/shop'); revalidatePath('/admin'); redirect(`/admin#product-${productId}`)
+ else {
+   const { data, error } = await client.from('store_products').insert({ name, description, category, image_url: image || null, published }).select('id').single()
+   if (error || !data) throw new Error('Could not create product')
+   productId = data.id
+   const { error: variantError } = await client.from('store_variants').insert({ product_id: productId, name: variantName, price_cents: Math.round(Number(priceRaw) * 100), stock: null, available: true })
+   if (variantError) { await client.from('store_products').delete().eq('id', productId); throw new Error('Could not add the starting option.') }
+ }
+ revalidatePath('/shop'); revalidatePath('/admin'); redirect(`/admin?tab=products#product-${productId}`)
 }
 export async function saveVariant(form: FormData) {
  const client = await adminClient(); const id = String(form.get('id') || ''); const product_id = String(form.get('product_id') || ''); const name = String(form.get('name') || '').trim(); const price = String(form.get('price') || ''); const stockRaw = String(form.get('stock') || '').trim();
@@ -81,10 +88,10 @@ export async function saveVariant(form: FormData) {
  const row = { product_id, name, price_cents: Math.round(Number(price) * 100), stock: stockRaw ? Number(stockRaw) : null, available: form.get('available') === 'on' }
  const { error } = id ? await client.from('store_variants').update(row).eq('id', id).eq('product_id', product_id) : await client.from('store_variants').insert(row)
  if (error) throw new Error('Could not save option')
- revalidatePath('/shop'); revalidatePath('/admin'); redirect(`/admin#product-${product_id}`)
+ revalidatePath('/shop'); revalidatePath('/admin'); redirect(`/admin?tab=products#product-${product_id}`)
 }
 export async function updateOrder(form: FormData) {
  const client = await adminClient(); const { error } = await client.rpc('update_store_order', { p_order: String(form.get('id')), p_status: String(form.get('order_status')), p_payment: String(form.get('payment_status')) })
  if (error) throw new Error('Could not update order. Cancelled orders cannot be reopened.')
- revalidatePath('/admin')
+ revalidatePath('/admin'); redirect('/admin?tab=orders')
 }
