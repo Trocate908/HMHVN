@@ -1,6 +1,6 @@
 'use client'
 
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { ArrowRight, CalendarDays, Home, LogOut, Package, Receipt, Search, Settings, ShoppingBag, Store, TrendingUp, Users, Wallet, X } from 'lucide-react'
 import { money } from '../lib/store'
@@ -121,6 +121,36 @@ export function AdminDashboard({
   const [productFilter, setProductFilter] = useState<'all' | 'published' | 'draft'>('all')
   const [orderQuery, setOrderQuery] = useState('')
   const [orderStatus, setOrderStatus] = useState('all')
+  const [activeSection, setActiveSection] = useState('admin-overview')
+
+  useEffect(() => {
+    const sectionIds = ['admin-overview', 'orders', 'admin-insights', 'products', 'owner-settings']
+    const updateActiveSection = () => {
+      const offset = Math.min(220, window.innerHeight * 0.22)
+      let current = sectionIds[0]
+      let closestTop = -Infinity
+      for (const id of sectionIds) {
+        const section = document.getElementById(id)
+        if (!section) continue
+        const top = section.getBoundingClientRect().top
+        if (top <= offset && top > closestTop) {
+          closestTop = top
+          current = id
+        }
+      }
+      if (window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 8) {
+        current = 'products'
+      }
+      setActiveSection(current)
+    }
+    updateActiveSection()
+    window.addEventListener('scroll', updateActiveSection, { passive: true })
+    window.addEventListener('resize', updateActiveSection)
+    return () => {
+      window.removeEventListener('scroll', updateActiveSection)
+      window.removeEventListener('resize', updateActiveSection)
+    }
+  }, [])
 
   const publishedCount = products.filter(product => product.published).length
   const draftCount = products.length - publishedCount
@@ -336,9 +366,7 @@ export function AdminDashboard({
           )}
         </section>
 
-      <div id="owner-settings">
-        <OwnerSettings status={settingsStatus} />
-      </div>
+      <OwnerSettings status={settingsStatus} />
 
       <section className="admin-section" id="orders">
         <div className="admin-section-head">
@@ -518,11 +546,11 @@ export function AdminDashboard({
       </p>
 
       <nav className="admin-bottom-nav" aria-label="Admin sections">
-        <a href="#admin-overview"><Home size={20} aria-hidden="true" /><span>Overview</span></a>
-        <a href="#orders"><Receipt size={20} aria-hidden="true" /><span>Orders</span></a>
-        <a href="#admin-insights"><TrendingUp size={20} aria-hidden="true" /><span>Insights</span></a>
-        <a href="#products"><Package size={20} aria-hidden="true" /><span>Products</span></a>
-        <a href="#owner-settings"><Settings size={20} aria-hidden="true" /><span>Settings</span></a>
+        <a href="#admin-overview" className={activeSection === 'admin-overview' ? 'active' : undefined} aria-current={activeSection === 'admin-overview' ? 'location' : undefined}><Home size={20} aria-hidden="true" /><span>Overview</span></a>
+        <a href="#orders" className={activeSection === 'orders' ? 'active' : undefined} aria-current={activeSection === 'orders' ? 'location' : undefined}><Receipt size={20} aria-hidden="true" /><span>Orders</span></a>
+        <a href="#admin-insights" className={activeSection === 'admin-insights' ? 'active' : undefined} aria-current={activeSection === 'admin-insights' ? 'location' : undefined}><TrendingUp size={20} aria-hidden="true" /><span>Insights</span></a>
+        <a href="#products" className={activeSection === 'products' ? 'active' : undefined} aria-current={activeSection === 'products' ? 'location' : undefined}><Package size={20} aria-hidden="true" /><span>Products</span></a>
+        <a href="#owner-settings" className={activeSection === 'owner-settings' ? 'active' : undefined} aria-current={activeSection === 'owner-settings' ? 'location' : undefined}><Settings size={20} aria-hidden="true" /><span>Settings</span></a>
       </nav>
       </div>
     </main>

@@ -355,3 +355,5 @@
 .admin-bottom-nav a:active{background:rgba(184,151,90,.16);color:#e7c98f}
 .admin-bottom-nav svg{flex:none}
 @media(max-width:380px){.admin-bottom-nav a{font-size:9.5px}.admin-bottom-nav svg{width:19px;height:19px}}
+.admin-bottom-nav a.active{background:rgba(184,151,90,.16);color:#e7c98f}
+.admin-bottom-nav a.active svg{color:#e7c98f}
