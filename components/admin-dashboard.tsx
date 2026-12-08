@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from 'react'
 import Link from 'next/link'
-import { ArrowRight, CalendarDays, LogOut, Search, ShoppingBag, Store, TrendingUp, Users, Wallet, X } from 'lucide-react'
+import { ArrowRight, CalendarDays, Home, LogOut, Package, Receipt, Search, Settings, ShoppingBag, Store, TrendingUp, Users, Wallet, X } from 'lucide-react'
 import { money } from '../lib/store'
 import { signOut, saveProduct, saveVariant, updateOrder } from '../app/admin/actions'
 import { OwnerSettings } from './owner-settings'
@@ -201,7 +201,7 @@ export function AdminDashboard({
 
         {authError && <p role="alert" className="error">Could not sign in. Check your details or try again later.</p>}
 
-        <section className="admin-overview">
+        <section className="admin-overview" id="admin-overview">
           <div className="admin-overview-head">
             <div>
               <p className="eyebrow">OWNER DASHBOARD</p>
@@ -247,7 +247,7 @@ export function AdminDashboard({
           </div>
         </section>
 
-        <div className="admin-insights">
+        <div className="admin-insights" id="admin-insights">
           <section className="admin-panel">
             <div className="admin-panel-head">
               <div>
@@ -336,7 +336,9 @@ export function AdminDashboard({
           )}
         </section>
 
-      <OwnerSettings status={settingsStatus} />
+      <div id="owner-settings">
+        <OwnerSettings status={settingsStatus} />
+      </div>
 
       <section className="admin-section" id="orders">
         <div className="admin-section-head">
@@ -514,6 +516,14 @@ export function AdminDashboard({
       <p className="admin-back">
         <Link href="/shop">View the public shop <ArrowRight size={15} aria-hidden="true" /></Link>
       </p>
+
+      <nav className="admin-bottom-nav" aria-label="Admin sections">
+        <a href="#admin-overview"><Home size={20} aria-hidden="true" /><span>Overview</span></a>
+        <a href="#orders"><Receipt size={20} aria-hidden="true" /><span>Orders</span></a>
+        <a href="#admin-insights"><TrendingUp size={20} aria-hidden="true" /><span>Insights</span></a>
+        <a href="#products"><Package size={20} aria-hidden="true" /><span>Products</span></a>
+        <a href="#owner-settings"><Settings size={20} aria-hidden="true" /><span>Settings</span></a>
+      </nav>
       </div>
     </main>
   )

@@ -345,3 +345,13 @@
 @media(max-width:700px){.admin-page{padding-top:18px}.admin-overview,.admin-section{padding:18px;border-radius:18px}.admin-topbar{padding:15px 17px;border-radius:18px}.admin-metrics{gap:10px}.admin-metric{min-height:126px;padding:15px}.admin-recent-row{grid-template-columns:36px minmax(0,1fr) auto}.admin-recent-row .admin-badge{display:none}.admin-avatar{width:36px;height:36px}.admin-section-head{align-items:flex-start;flex-direction:column}.admin-toolbar{width:100%}.admin-search{width:100%;min-width:0}}
 @media(max-width:420px){.admin-metrics{grid-template-columns:1fr 1fr}.admin-metric strong{font-size:23px}.admin-panel-head h2{font-size:21px}}
 @media(max-width:480px){.admin-metric{min-width:0;padding:13px;min-height:120px}.admin-metric strong{overflow-wrap:anywhere;font-size:20px;letter-spacing:-.02em}.admin-metric-top{font-size:11px}.admin-metric-icon{width:30px;height:30px}.admin-brand strong{font-size:19px}.admin-recent-amount{font-size:12px}.admin-recent-person strong{font-size:12.5px}}
+
+/* --- Admin section navigation --- */
+.admin-page{padding-bottom:calc(132px + env(safe-area-inset-bottom,0px))}
+#admin-overview,#admin-insights,#owner-settings{scroll-margin-top:20px}
+.admin-bottom-nav{position:fixed;left:50%;bottom:calc(14px + env(safe-area-inset-bottom,0px));z-index:80;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;width:min(560px,calc(100% - 20px));padding:8px;background:rgba(12,36,24,.97);border:1px solid rgba(184,151,90,.32);border-radius:22px;box-shadow:0 18px 40px rgba(8,22,15,.32);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);transform:translateX(-50%)}
+.admin-bottom-nav a{display:flex;flex-direction:column;align-items:center;gap:5px;padding:8px 4px;border-radius:14px;color:#cfd8cf;text-decoration:none;font-size:10.5px;font-weight:600;line-height:1.1;text-align:center;transition:background .18s,color .18s}
+.admin-bottom-nav a:hover{color:#fff}
+.admin-bottom-nav a:active{background:rgba(184,151,90,.16);color:#e7c98f}
+.admin-bottom-nav svg{flex:none}
+@media(max-width:380px){.admin-bottom-nav a{font-size:9.5px}.admin-bottom-nav svg{width:19px;height:19px}}
