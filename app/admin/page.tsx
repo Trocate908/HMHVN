@@ -54,7 +54,6 @@ export default async function Admin({ searchParams }: { searchParams: Promise<{ 
 
   return (
     <>
-      <StoreHeader />
       <AdminDashboard
         products={(products || []) as any}
         orders={(orders || []) as any}
@@ -63,7 +62,6 @@ export default async function Admin({ searchParams }: { searchParams: Promise<{ 
         visitorTotal={visitorCounts.total}
         visitorToday={visitorCounts.today}
       />
-      <StoreFooter />
     </>
   )
 }async function countVisitors() {

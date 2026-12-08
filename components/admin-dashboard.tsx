@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from 'react'
 import Link from 'next/link'
-import { ArrowRight, Package, Receipt, Search, ShoppingBag, Store, Users, X } from 'lucide-react'
+import { ArrowRight, CalendarDays, LogOut, Search, ShoppingBag, Store, TrendingUp, Users, Wallet, X } from 'lucide-react'
 import { money } from '../lib/store'
 import { signOut, saveProduct, saveVariant, updateOrder } from '../app/admin/actions'
 import { OwnerSettings } from './owner-settings'
@@ -125,7 +125,41 @@ export function AdminDashboard({
   const publishedCount = products.filter(product => product.published).length
   const draftCount = products.length - publishedCount
   const pendingOrders = orders.filter(order => order.order_status === 'pending').length
-  const unpaidOrders = orders.filter(order => order.payment_status !== 'paid').length
+  const activeOrders = orders.filter(order => order.order_status !== 'cancelled')
+  const paidOrders = activeOrders.filter(order => order.payment_status === 'paid')
+  const unpaidActiveOrders = activeOrders.length - paidOrders.length
+  const revenueCents = paidOrders.reduce((total, order) => total + order.subtotal_cents, 0)
+  const paidRate = activeOrders.length ? Math.round((paidOrders.length / activeOrders.length) * 100) : 0
+
+  const topProducts = useMemo(() => {
+    const totals = new Map<string, { name: string; quantity: number; revenue: number; image: string | null }>()
+    for (const order of orders) {
+      if (order.order_status === 'cancelled' || order.payment_status !== 'paid') continue
+      for (const item of order.store_order_items) {
+        const current = totals.get(item.product_name) || {
+          name: item.product_name,
+          quantity: 0,
+          revenue: 0,
+          image: products.find(product => product.name === item.product_name)?.image_url || null,
+        }
+        current.quantity += item.quantity
+        current.revenue += item.quantity * item.unit_price_cents
+        totals.set(item.product_name, current)
+      }
+    }
+    return [...totals.values()].sort((a, b) => b.revenue - a.revenue).slice(0, 3)
+  }, [orders, products])
+
+  const orderChannels = useMemo(() => {
+    const totals = new Map<string, number>()
+    for (const order of orders) {
+      const label = order.fulfillment ? order.fulfillment.toLowerCase() : 'unspecified'
+      totals.set(label, (totals.get(label) || 0) + 1)
+    }
+    return [...totals.entries()].sort((a, b) => b[1] - a[1]).map(([label, count]) => ({ label, count }))
+  }, [orders])
+
+  const recentOrders = orders.slice(0, 4)
 
   const filteredProducts = useMemo(() => {
     const term = productQuery.trim().toLowerCase()
@@ -148,81 +182,163 @@ export function AdminDashboard({
 
   return (
     <main className="wrap page admin-page">
-      <div className="admin-heading">
-        <div>
-          <p className="eyebrow">OWNER DASHBOARD</p>
-          <h1>Manage your store</h1>
-          <p>Review products, options and order requests from one place.</p>
-        </div>
-        <form action={signOut}>
-          <button className="button outline">Sign out</button>
-        </form>
-      </div>
+      <div className="admin-shell">
+        <header className="admin-topbar">
+          <div className="admin-brand">
+            <span className="admin-brand-mark"><Store size={20} aria-hidden="true" /></span>
+            <div>
+              <strong>Home Haven</strong>
+              <span>Admin dashboard</span>
+            </div>
+          </div>
+          <div className="admin-topbar-actions">
+            <Link href="/shop" className="admin-shop-link">View shop <ArrowRight size={14} aria-hidden="true" /></Link>
+            <form action={signOut}>
+              <button className="admin-signout"><LogOut size={15} aria-hidden="true" /> Sign out</button>
+            </form>
+          </div>
+        </header>
 
-      {authError && <p role="alert" className="error">Could not sign in. Check your details or try again later.</p>}
+        {authError && <p role="alert" className="error">Could not sign in. Check your details or try again later.</p>}
 
-      <div className="admin-stats">
-        <div className="admin-stat">
-          <Package size={18} aria-hidden="true" />
-          <div>
-            <strong>{products.length}</strong>
-            <span>Products</span>
+        <section className="admin-overview">
+          <div className="admin-overview-head">
+            <div>
+              <p className="eyebrow">OWNER DASHBOARD</p>
+              <h1>Overview</h1>
+              <p>Welcome back. Here’s how your store is performing.</p>
+            </div>
+            <span className="admin-period"><CalendarDays size={15} aria-hidden="true" /> All time</span>
           </div>
-        </div>
-        <div className="admin-stat">
-          <Store size={18} aria-hidden="true" />
-          <div>
-            <strong>{publishedCount}</strong>
-            <span>Published</span>
+
+          <div className="admin-metrics">
+            <article className="admin-metric metric-sage">
+              <div className="admin-metric-top">
+                <span>Total visitors</span>
+                <span className="admin-metric-icon"><Users size={18} aria-hidden="true" /></span>
+              </div>
+              <strong>{visitorTotal.toLocaleString('en-ZA')}</strong>
+              <small><b>+{visitorToday.toLocaleString('en-ZA')}</b> visits today</small>
+            </article>
+            <article className="admin-metric metric-gold">
+              <div className="admin-metric-top">
+                <span>Total orders</span>
+                <span className="admin-metric-icon"><ShoppingBag size={18} aria-hidden="true" /></span>
+              </div>
+              <strong>{orders.length.toLocaleString('en-ZA')}</strong>
+              <small><b>{pendingOrders}</b> pending confirmation</small>
+            </article>
+            <article className="admin-metric metric-green">
+              <div className="admin-metric-top">
+                <span>Paid revenue</span>
+                <span className="admin-metric-icon"><Wallet size={18} aria-hidden="true" /></span>
+              </div>
+              <strong>{money(revenueCents)}</strong>
+              <small><b>{paidOrders.length}</b> paid orders</small>
+            </article>
+            <article className="admin-metric metric-clay">
+              <div className="admin-metric-top">
+                <span>Paid rate</span>
+                <span className="admin-metric-icon"><TrendingUp size={18} aria-hidden="true" /></span>
+              </div>
+              <strong>{paidRate}%</strong>
+              <small><b>{unpaidActiveOrders}</b> active awaiting payment</small>
+            </article>
           </div>
+        </section>
+
+        <div className="admin-insights">
+          <section className="admin-panel">
+            <div className="admin-panel-head">
+              <div>
+                <h2>Order channels</h2>
+                <p>How customers are receiving their orders.</p>
+              </div>
+              <span className="admin-live">Live</span>
+            </div>
+            {orderChannels.length === 0 ? (
+              <p className="admin-panel-empty">No order data yet.</p>
+            ) : (
+              <div className="admin-channel-list">
+                {orderChannels.map((channel, index) => {
+                  const percent = Math.round((channel.count / Math.max(orders.length, 1)) * 100)
+                  return (
+                    <div className="admin-channel" key={channel.label}>
+                      <div className="admin-channel-row">
+                        <span>{channel.label}</span>
+                        <strong>{percent}%</strong>
+                      </div>
+                      <div className="admin-channel-track">
+                        <span className={`admin-channel-bar bar-${index % 4}`} style={{ width: `${percent}%` }} />
+                      </div>
+                    </div>
+                  )
+                })}
+              </div>
+            )}
+          </section>
+
+          <section className="admin-panel">
+            <div className="admin-panel-head">
+              <div>
+                <h2>Top products</h2>
+                <p>Best sellers by paid order value.</p>
+              </div>
+              <Link href="#products" className="admin-panel-link">See all <ArrowRight size={14} aria-hidden="true" /></Link>
+            </div>
+            {topProducts.length === 0 ? (
+              <p className="admin-panel-empty">No paid product sales yet.</p>
+            ) : (
+              <div className="admin-top-list">
+                {topProducts.map(product => (
+                  <div className="admin-top-item" key={product.name}>
+                    {product.image ? (
+                      <img src={product.image} alt="" className="admin-top-thumb" />
+                    ) : (
+                      <span className="admin-top-thumb admin-top-thumb-empty"><ShoppingBag size={17} aria-hidden="true" /></span>
+                    )}
+                    <div>
+                      <strong>{product.name}</strong>
+                      <span>{product.quantity} sold</span>
+                    </div>
+                    <b>{money(product.revenue)}</b>
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
         </div>
-        <div className="admin-stat">
-          <ShoppingBag size={18} aria-hidden="true" />
-          <div>
-            <strong>{draftCount}</strong>
-            <span>Drafts</span>
+
+        <section className="admin-panel admin-recent">
+          <div className="admin-panel-head">
+            <div>
+              <h2>Recent orders</h2>
+              <p>The latest requests from your storefront.</p>
+            </div>
+            <Link href="#orders" className="admin-panel-link">View all <ArrowRight size={14} aria-hidden="true" /></Link>
           </div>
-        </div>
-        <div className="admin-stat">
-          <Receipt size={18} aria-hidden="true" />
-          <div>
-            <strong>{orders.length}</strong>
-            <span>Orders</span>
-          </div>
-        </div>
-        <div className="admin-stat">
-          <Receipt size={18} aria-hidden="true" />
-          <div>
-            <strong>{pendingOrders}</strong>
-            <span>Pending</span>
-          </div>
-        </div>
-        <div className="admin-stat">
-          <Receipt size={18} aria-hidden="true" />
-          <div>
-            <strong>{unpaidOrders}</strong>
-            <span>Unpaid</span>
-          </div>
-        </div>
-        <div className="admin-stat">
-          <Users size={18} aria-hidden="true" />
-          <div>
-            <strong>{visitorTotal}</strong>
-            <span>Total visits</span>
-          </div>
-        </div>
-        <div className="admin-stat">
-          <Users size={18} aria-hidden="true" />
-          <div>
-            <strong>{visitorToday}</strong>
-            <span>Visits today</span>
-          </div>
-        </div>
-      </div>
+          {recentOrders.length === 0 ? (
+            <p className="admin-panel-empty">No orders yet.</p>
+          ) : (
+            <div className="admin-recent-list">
+              {recentOrders.map(order => (
+                <a href={`#order-${order.id}`} className="admin-recent-row" key={order.id}>
+                  <span className="admin-avatar">{order.customer_name.split(' ').filter(Boolean).slice(0, 2).map(part => part[0]).join('').toUpperCase() || 'HH'}</span>
+                  <div className="admin-recent-person">
+                    <strong>{order.customer_name}</strong>
+                    <span>#{order.id.slice(0, 8)} · {new Date(order.created_at).toLocaleDateString('en-ZA', { day: 'numeric', month: 'short' })}</span>
+                  </div>
+                  <span className="admin-recent-amount">{money(order.subtotal_cents)}</span>
+                  <span className={`admin-badge status-${statusClass(order.order_status)}`}>{order.order_status}</span>
+                </a>
+              ))}
+            </div>
+          )}
+        </section>
 
       <OwnerSettings status={settingsStatus} />
 
-      <section className="admin-section">
+      <section className="admin-section" id="orders">
         <div className="admin-section-head">
           <div>
             <h2>Orders</h2>
@@ -256,7 +372,7 @@ export function AdminDashboard({
 
         <div className="admin-list">
           {filteredOrders.map(order => (
-            <article className="admin-card admin-order" key={order.id}>
+            <article className="admin-card admin-order" id={`order-${order.id}`} key={order.id}>
               <div className="admin-card-head">
                 <div>
                   <h3>Order {order.id.slice(0, 8)}</h3>
@@ -305,7 +421,7 @@ export function AdminDashboard({
         </div>
       </section>
 
-      <section className="admin-section">
+      <section className="admin-section" id="products">
         <div className="admin-section-head">
           <div>
             <h2>Products</h2>
@@ -398,6 +514,7 @@ export function AdminDashboard({
       <p className="admin-back">
         <Link href="/shop">View the public shop <ArrowRight size={15} aria-hidden="true" /></Link>
       </p>
+      </div>
     </main>
   )
 }
